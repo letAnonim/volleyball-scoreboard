@@ -30,7 +30,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 #vnote[hidden]{display:none}
 select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
 select[hidden]{display:none}
-#voice[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
+#voice[aria-pressed="true"],#mix[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
 button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
 button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .name:hover{border-bottom-color:var(--c)}
@@ -54,6 +54,7 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
   <div class="tools">
     <button id="voice" type="button" aria-pressed="false" hidden>🔈 Озвучувати рахунок</button>
     <button id="vtest" type="button" hidden>▶ Перевірити звук</button>
+    <button id="mix" type="button" aria-pressed="false" hidden>🎵 Не переривати музику</button>
     <select id="vpick" aria-label="Голос" hidden></select>
     <select id="vrate" aria-label="Швидкість мовлення" hidden>
       <option value="0.8">Повільно</option><option value="1" selected>Звичайно</option><option value="1.2">Швидко</option><option value="1.4">Дуже швидко</option>
@@ -147,8 +148,106 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     if (voiceUk || !voice) return text;
     return text.replace(/[^\d,.]+/g, ' ').replace(/(\s*[.,]\s*)+(?=[.,])/g, '').replace(/^[\s.,]+/, '').trim();
   }
-  let speakTimer = 0;
+  // "Don't interrupt music": iPhone's built-in speech pauses Music/Spotify and they don't come back.
+  // Instead play short recorded clips (voice/*.m4a) through Web Audio with the page's audio session
+  // set to "ambient", which mixes with other apps' audio instead of taking over (Safari 16.4+).
+  // Ambient sound follows the iPhone's silent switch, like a game's sound effects.
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let mix = false;
+  try { const m = localStorage.getItem('vb-mix'); mix = AC ? (m === null ? IOS : m === '1') : false; } catch (e) { mix = IOS && !!AC; }
+  function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
+  if (mix) session('ambient');
+  let ctx = null, clips = null, clipsLoading = null, playing = [], clipSeq = 0;
+  const CLIP_NAMES = ['rahunok', 'set', 'sety', 'match', 'test'];
+  for (let i = 0; i <= 40; i++) CLIP_NAMES.push(String(i));
+  // Cut the silence the recordings start and end with, so numbers follow each other closely
+  function trim(buf) {
+    const d = buf.getChannelData(0), th = 0.01, pad = Math.floor(buf.sampleRate * 0.02);
+    let a = 0, b = d.length - 1;
+    while (a < b && Math.abs(d[a]) < th) a++;
+    while (b > a && Math.abs(d[b]) < th) b--;
+    a = Math.max(0, a - pad); b = Math.min(d.length, b + pad);
+    if (b - a < 10) return buf;
+    const out = ctx.createBuffer(buf.numberOfChannels, b - a, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) out.getChannelData(c).set(buf.getChannelData(c).subarray(a, b));
+    return out;
+  }
+  function decode(ab) { return new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }); }
+  function loadClips() {
+    if (!clipsLoading) clipsLoading = Promise.all(CLIP_NAMES.map(n =>
+      fetch('voice/' + n + '.m4a').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(decode).then(b => [n, trim(b)])
+    )).then(list => { clips = Object.fromEntries(list); return clips; })
+      .catch(e => { clipsLoading = null; throw e; });
+    return clipsLoading;
+  }
+  // Must run inside a tap the first time: that is what lets the page make sound
+  function audioCtx() {
+    session('ambient');
+    if (!ctx) {
+      ctx = new AC();
+      const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); // a silent blip unlocks sound on older iPhones
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    return ctx;
+  }
+  function stopClips() {
+    clipSeq++;
+    for (const s of playing) { try { s.stop(); } catch (e) {} }
+    playing = [];
+  }
+  // "Сет 3. сети 2, 0. 14, 12" -> clips set 3 sety 2 0 14 12, with short pauses at commas and full stops
+  function toClips(text) {
+    const out = [];
+    const re = /(матч завершено|перевірка звуку|рахунок|сети|сет|\d+|[.,])/gi;
+    let m;
+    while ((m = re.exec(text.toLowerCase()))) {
+      const t = m[1];
+      if (t === '.') out.push(0.25);
+      else if (t === ',') out.push(0.08);
+      else if (/^\d+$/.test(t)) { if (+t <= 40) out.push(String(+t)); else for (const d of t) out.push(d); }
+      else out.push({'матч завершено': 'match', 'перевірка звуку': 'test', 'рахунок': 'rahunok', 'сети': 'sety', 'сет': 'set'}[t]);
+    }
+    return out;
+  }
+  function sayClips(text) {
+    audioCtx();
+    stopClips(); // a newer score replaces one that is still being read
+    const seq = clipSeq;
+    loadClips().then(() => {
+      if (seq !== clipSeq) return;
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      let t = ctx.currentTime + 0.05;
+      for (const c of toClips(text)) {
+        if (typeof c === 'number') { t += c / rate; continue; }
+        const buf = clips[c];
+        if (!buf) continue;
+        const s = ctx.createBufferSource();
+        s.buffer = buf; s.playbackRate.value = rate; s.connect(ctx.destination);
+        s.onended = () => { playing = playing.filter(x => x !== s); };
+        s.start(t); playing.push(s);
+        t += buf.duration / rate + 0.03;
+      }
+      setTimeout(() => {
+        if (seq === clipSeq && ctx.state !== 'running') {
+          $('vnote').dataset.kind = 'err';
+          note('Звук не почався: торкніться «Перевірити звук».');
+        }
+      }, 1500);
+    }, () => {
+      $('vnote').dataset.kind = 'err';
+      note('Не вдалося завантажити записи голосу. Перевірте інтернет і натисніть «Перевірити звук».');
+    });
+  }
   function say(text) {
+    if (!text) return;
+    if (mix) { if (speech) speech.cancel(); sayClips(text); }
+    else { stopClips(); sayTTS(text); }
+  }
+  let speakTimer = 0;
+  function sayTTS(text) {
     if (!speech || !text) return;
     if (!voicesReady) pickVoice();
     text = forVoice(text);
@@ -198,11 +297,14 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     b.setAttribute('aria-pressed', voiceOn);
     b.textContent = voiceOn ? (unlocked ? '🔊 Озвучування увімкнено' : '🔊 Торкніться, щоб чути рахунок') : '🔈 Озвучувати рахунок';
     $('vtest').hidden = !voiceOn;
-    $('vpick').hidden = !voiceOn || !voicesReady || !(+$('vpick').dataset.count > 1); // a choice only when there are several Ukrainian voices
+    $('mix').hidden = !voiceOn || !AC;
+    $('mix').setAttribute('aria-pressed', mix);
+    $('vpick').hidden = !voiceOn || mix || !voicesReady || !(+$('vpick').dataset.count > 1); // a choice only when there are several Ukrainian voices
     $('vrate').hidden = !voiceOn;
     if ($('vnote').dataset.kind === 'err') return;
     $('vnote').dataset.kind = 'info';
-    if (voiceOn && voicesReady && !voiceUk) note('Українського голосу на цьому пристрої немає, тому читаю лише цифри (' + voice.name + ').');
+    if (voiceOn && mix) note(IOS ? 'Музика не зупиняється: голос звучить поверх неї. Якщо на iPhone увімкнено беззвучний режим, голосу не буде чути.' : '');
+    else if (voiceOn && voicesReady && !voiceUk) note('Українського голосу на цьому пристрої немає, тому читаю лише цифри (' + voice.name + ').');
     else if (voiceOn && voicesReady === false && unlocked) note('Голоси ще завантажуються…');
     else note('');
   }
@@ -238,7 +340,7 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
       $('vnote').dataset.kind = '';
       paintVoice();
       if (voiceOn) { spokenScore = curScore; spokenSet = curSet; if (unlocked) hello(); else unlock(); paintVoice(); }
-      else { speech.cancel(); live.clear(); }
+      else { speech.cancel(); live.clear(); stopClips(); }
     });
     $('vrate').value = String(rate);
     if ($('vrate').value !== String(rate)) $('vrate').value = '1';
@@ -253,6 +355,13 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
       rate = parseFloat(e.target.value) || 1;
       try { localStorage.setItem('vb-voice-rate', String(rate)); } catch (err) {}
       unlocked = true; hello();
+    });
+    $('mix').addEventListener('click', () => {
+      mix = !mix;
+      try { localStorage.setItem('vb-mix', mix ? '1' : '0'); } catch (e) {}
+      if (!mix) { stopClips(); session('auto'); if (ctx) ctx.suspend().catch(() => {}); }
+      $('vnote').dataset.kind = '';
+      unlocked = true; paintVoice(); hello();
     });
     $('vtest').addEventListener('click', () => { unlocked = true; $('vnote').dataset.kind = ''; paintVoice(); hello(); });
     // If it was left on, the first tap anywhere on the page lets the browser speak
