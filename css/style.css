@@ -16,7 +16,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 #vnote[hidden]{display:none}
 select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
 select[hidden]{display:none}
-#voice[aria-pressed="true"],#mix[aria-pressed="true"],#duck[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
+#voice[aria-pressed="true"],#mix[aria-pressed="true"],#loud[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
 button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
 button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .name:hover{border-bottom-color:var(--c)}

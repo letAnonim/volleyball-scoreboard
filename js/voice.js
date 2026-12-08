@@ -58,13 +58,16 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const AC = window.AudioContext || window.webkitAudioContext;
 let mix = false;
 try { const m = localStorage.getItem('vb-mix'); mix = AC ? (m === null ? IOS : m === '1') : false; } catch (e) { mix = IOS && !!AC; }
-// Experimental: "transient" asks iOS to lower other audio while the page speaks, like a notification.
-// Some iOS versions play no sound at all with it, so it is a separate switch, off by default.
-let duck = false;
-try { duck = localStorage.getItem('vb-duck') === '1'; } catch (e) {}
+// A web page cannot lower ("duck") other apps' music on iPhone: WebKit gives every page audio
+// session type ("transient" included) a category without AVAudioSession's duck-others option,
+// and the types that are not mixable stop the music instead. So the voice is made louder
+// itself: a soft saturation raises its average level by about 6 dB at the same peak.
+let loud = true;
+try { loud = localStorage.getItem('vb-loud') !== '0'; } catch (e) {}
+const DRIVE = 3;
 const LEAD = 0.4; // seconds of near-silence before the first word: the audio output wakes up during it instead of eating the first syllable
 function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
-const mixType = () => duck ? 'transient' : 'ambient';
+const mixType = () => 'ambient';
 if (mix) session(mixType());
 let ctx = null, clips = null, clipsLoading = null, playing = [], clipSeq = 0;
 const CLIP_NAMES = ['rahunok', 'set', 'sety', 'match', 'test'];
@@ -82,8 +85,13 @@ function trim(buf) {
   for (let c = 0; c < buf.numberOfChannels; c++) { const x = buf.getChannelData(c); for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(x[i])); }
   const k = peak > 0 ? 0.97 / peak : 1;
   const out = ctx.createBuffer(buf.numberOfChannels, b - a, buf.sampleRate);
-  for (let c = 0; c < buf.numberOfChannels; c++) { const o = out.getChannelData(c); o.set(buf.getChannelData(c).subarray(a, b)); for (let i = 0; i < o.length; i++) o[i] *= k; }
-  return out;
+  const hot = ctx.createBuffer(buf.numberOfChannels, b - a, buf.sampleRate), norm = 0.97 / Math.tanh(DRIVE * 0.97);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const o = out.getChannelData(c), h = hot.getChannelData(c);
+    o.set(buf.getChannelData(c).subarray(a, b));
+    for (let i = 0; i < o.length; i++) { o[i] *= k; h[i] = Math.tanh(DRIVE * o[i]) * norm; }
+  }
+  return {plain: out, loud: hot};
 }
 function decode(ab) { return new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }); }
 function loadClips() {
@@ -140,7 +148,7 @@ function sayClips(text) {
     let t = now + LEAD;
     for (const c of toClips(text)) {
       if (typeof c === 'number') { t += c / rate; continue; }
-      const buf = clips[c];
+      const buf = clips[c] && clips[c][loud ? 'loud' : 'plain'];
       if (!buf) continue;
       const s = ctx.createBufferSource();
       s.buffer = buf; s.playbackRate.value = rate; s.connect(ctx.destination);
@@ -217,14 +225,13 @@ function paintVoice() {
   $('vtest').hidden = !voiceOn;
   $('mix').hidden = !voiceOn || !AC;
   $('mix').setAttribute('aria-pressed', mix);
-  $('duck').hidden = !voiceOn || !AC || !mix || !navigator.audioSession;
-  $('duck').setAttribute('aria-pressed', duck);
+  $('loud').hidden = !voiceOn || !AC || !mix;
+  $('loud').setAttribute('aria-pressed', loud);
   $('vpick').hidden = !voiceOn || mix || !voicesReady || !(+$('vpick').dataset.count > 1); // a choice only when there are several Ukrainian voices
   $('vrate').hidden = !voiceOn;
   if ($('vnote').dataset.kind === 'err') return;
   $('vnote').dataset.kind = 'info';
-  if (voiceOn && mix && duck) note('Тест: музика має стишуватись під час рахунку. Якщо голосу не чути взагалі, вимкніть «Стишувати музику».');
-  else if (voiceOn && mix) note(IOS ? 'Музика не зупиняється: голос звучить поверх неї. Якщо на iPhone увімкнено беззвучний режим, голосу не буде чути.' : '');
+  if (voiceOn && mix) note(IOS ? 'Музика не зупиняється: голос звучить поверх неї (стишити музику сайт на iPhone не може, тож голос зроблено гучнішим). Якщо на iPhone увімкнено беззвучний режим, голосу не буде чути.' : '');
   else if (voiceOn && voicesReady && !voiceUk) note('Українського голосу на цьому пристрої немає, тому читаю лише цифри (' + voice.name + ').');
   else if (voiceOn && voicesReady === false && unlocked) note('Голоси ще завантажуються…');
   else note('');
@@ -284,12 +291,9 @@ if (speech) {
     $('vnote').dataset.kind = '';
     unlocked = true; paintVoice(); hello();
   });
-  $('duck').addEventListener('click', () => {
-    duck = !duck;
-    try { localStorage.setItem('vb-duck', duck ? '1' : '0'); } catch (e) {}
-    stopClips();
-    // a fresh audio context, so iOS applies the new session type from the start
-    if (ctx) { ctx.close().catch(() => {}); ctx = null; }
+  $('loud').addEventListener('click', () => {
+    loud = !loud;
+    try { localStorage.setItem('vb-loud', loud ? '1' : '0'); localStorage.removeItem('vb-duck'); } catch (e) {}
     $('vnote').dataset.kind = '';
     unlocked = true; paintVoice(); hello();
   });
