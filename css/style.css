@@ -1,24 +1,26 @@
 /* VOICE: sports-hall scoreboard, loud and legible from across the room
    IDEA: the flip-number board on the gym wall
    PICTURE: two giant score panels, the score is the page
-   COLOUR and TYPE: court orange #ff7a1a vs. green #2ecc71 on near-black; Oswald numbers, Inter labels
+   COLOUR and TYPE: court orange #ff7a1a vs. green #2ecc71 on white (default) or near-black; Oswald numbers, Inter labels
    LAYOUT: status line on top, two equal halves, set info centred under them */
-:root{--bg:#0d0f14;--panel:#171a22;--ink:#f4f5f7;--dim:#8a90a0;--us:#2ecc71;--them:#ff7a1a}
+/* Light (white) theme is the default; dark is chosen with the theme button and remembered */
+:root{--bg:#f2f3f6;--panel:#ffffff;--ink:#111318;--dim:#5b6170;--us:#18a558;--them:#e2650a;--line:#d3d7df;--focus:#111318;--on:#14924c;--off:#b5b9c2;--note-bg:#fff3c4;--note:#6b4f00;--err:#c62828}
+:root[data-theme="dark"]{--bg:#0d0f14;--panel:#171a22;--ink:#f4f5f7;--dim:#8a90a0;--us:#2ecc71;--them:#ff7a1a;--line:#2a2f3a;--focus:#fff;--on:#35d07f;--off:#555;--note-bg:#2a2410;--note:#ffd23f;--err:#ff6b6b}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(3vw,16px);color:var(--dim);font-size:15px;flex-wrap:wrap}
 #status{display:flex;align-items:center;gap:8px}
-#dot{width:10px;height:10px;border-radius:50%;background:#555}
-#dot.on{background:#35d07f;box-shadow:0 0 10px #35d07f}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--off)}
+#dot.on{background:var(--on);box-shadow:0 0 10px var(--on)}
 .tools{display:flex;gap:10px;flex-wrap:wrap}
-#vnote{margin:0 max(3vw,16px) 10px;padding:10px 14px;border-radius:10px;background:#2a2410;color:#ffd23f;font-size:15px}
+#vnote{margin:0 max(3vw,16px) 10px;padding:10px 14px;border-radius:10px;background:var(--note-bg);color:var(--note);font-size:15px}
 #vnote[hidden]{display:none}
-select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
+select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
 select[hidden]{display:none}
-#voice[aria-pressed="true"],#mix[aria-pressed="true"],#loud[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
-button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
-button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#voice[aria-pressed="true"],#mix[aria-pressed="true"],#loud[aria-pressed="true"]{border-color:var(--on);color:var(--on)}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+button:focus-visible,.name:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .name:hover{border-bottom-color:var(--c)}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:max(1.5vw,10px);padding:0 max(3vw,16px)}
 .side{background:var(--panel);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;border-top:10px solid var(--c)}
@@ -38,9 +40,9 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
 #room h1{margin:0;font:700 clamp(28px,6vw,56px)/1.1 Oswald,sans-serif;text-transform:uppercase}
 #room p{margin:0;color:var(--dim);max-width:34ch}
 #rform{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-#rcode{font:700 clamp(32px,8vw,64px)/1 Oswald,sans-serif;letter-spacing:.3em;text-transform:uppercase;text-align:center;width:6.2em;padding:10px 0 10px .3em;background:var(--panel);color:var(--ink);border:2px solid #2a2f3a;border-radius:14px}
-#rcode:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#rerr{color:#ff6b6b;min-height:1.4em}
+#rcode{font:700 clamp(32px,8vw,64px)/1 Oswald,sans-serif;letter-spacing:.3em;text-transform:uppercase;text-align:center;width:6.2em;padding:10px 0 10px .3em;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:14px}
+#rcode:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#rerr{color:var(--err);min-height:1.4em}
 #rchip{font-variant-numeric:tabular-nums;letter-spacing:.12em}
 .noroom header .tools,.noroom #status{display:none}
 #board[hidden]{display:none}

@@ -9,6 +9,20 @@ for (const id of ['nUs', 'nThem']) {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 }
 
+// Light theme by default; the button switches to dark and back, remembered in this browser
+function paintTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  $('theme').textContent = dark ? '☀️ Світла тема' : '🌙 Темна тема';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0d0f14' : '#f2f3f6';
+}
+$('theme').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('vb-theme', dark ? 'dark' : 'light'); } catch (e) {}
+  paintTheme();
+});
+paintTheme();
+
 // iPhone has no fullscreen API for pages (iPad only the webkit one): hide the button where it can't work
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const fsReq = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;

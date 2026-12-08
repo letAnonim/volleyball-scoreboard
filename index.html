@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Волейбол · табло</title>
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#f2f3f6">
+<script>try{if(localStorage.getItem('vb-theme')==='dark'){document.documentElement.dataset.theme='dark';document.querySelector('meta[name=theme-color]').content='#0d0f14'}}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Табло">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://ntfy.sh">
@@ -30,6 +31,7 @@
     <select id="vrate" aria-label="Швидкість мовлення" hidden>
       <option value="0.8">Повільно</option><option value="1" selected>Звичайно</option><option value="1.2">Швидко</option><option value="1.4">Дуже швидко</option>
     </select>
+    <button id="theme" type="button" title="Світла або темна тема">🌙 Темна тема</button>
     <button id="fs" type="button">На весь екран</button>
   </div>
 </header>
