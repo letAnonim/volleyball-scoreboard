@@ -30,7 +30,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 #vnote[hidden]{display:none}
 select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
 select[hidden]{display:none}
-#voice[aria-pressed="true"],#mix[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
+#voice[aria-pressed="true"],#mix[aria-pressed="true"],#duck[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
 button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
 button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .name:hover{border-bottom-color:var(--c)}
@@ -55,6 +55,7 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     <button id="voice" type="button" aria-pressed="false" hidden>🔈 Озвучувати рахунок</button>
     <button id="vtest" type="button" hidden>▶ Перевірити звук</button>
     <button id="mix" type="button" aria-pressed="false" hidden>🎵 Не переривати музику</button>
+    <button id="duck" type="button" aria-pressed="false" hidden>🔉 Стишувати музику (тест)</button>
     <select id="vpick" aria-label="Голос" hidden></select>
     <select id="vrate" aria-label="Швидкість мовлення" hidden>
       <option value="0.8">Повільно</option><option value="1" selected>Звичайно</option><option value="1.2">Швидко</option><option value="1.4">Дуже швидко</option>
@@ -156,8 +157,14 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
   const AC = window.AudioContext || window.webkitAudioContext;
   let mix = false;
   try { const m = localStorage.getItem('vb-mix'); mix = AC ? (m === null ? IOS : m === '1') : false; } catch (e) { mix = IOS && !!AC; }
+  // Experimental: "transient" asks iOS to lower other audio while the page speaks, like a notification.
+  // Some iOS versions play no sound at all with it, so it is a separate switch, off by default.
+  let duck = false;
+  try { duck = localStorage.getItem('vb-duck') === '1'; } catch (e) {}
+  const LEAD = 0.4; // seconds of near-silence before the first word: the audio output wakes up during it instead of eating the first syllable
   function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
-  if (mix) session('ambient');
+  const mixType = () => duck ? 'transient' : 'ambient';
+  if (mix) session(mixType());
   let ctx = null, clips = null, clipsLoading = null, playing = [], clipSeq = 0;
   const CLIP_NAMES = ['rahunok', 'set', 'sety', 'match', 'test'];
   for (let i = 0; i <= 40; i++) CLIP_NAMES.push(String(i));
@@ -169,8 +176,12 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     while (b > a && Math.abs(d[b]) < th) b--;
     a = Math.max(0, a - pad); b = Math.min(d.length, b + pad);
     if (b - a < 10) return buf;
+    // and make every clip as loud as it can be without distorting, so it stands out over music
+    let peak = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) { const x = buf.getChannelData(c); for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(x[i])); }
+    const k = peak > 0 ? 0.97 / peak : 1;
     const out = ctx.createBuffer(buf.numberOfChannels, b - a, buf.sampleRate);
-    for (let c = 0; c < buf.numberOfChannels; c++) out.getChannelData(c).set(buf.getChannelData(c).subarray(a, b));
+    for (let c = 0; c < buf.numberOfChannels; c++) { const o = out.getChannelData(c); o.set(buf.getChannelData(c).subarray(a, b)); for (let i = 0; i < o.length; i++) o[i] *= k; }
     return out;
   }
   function decode(ab) { return new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }); }
@@ -184,7 +195,7 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
   }
   // Must run inside a tap the first time: that is what lets the page make sound
   function audioCtx() {
-    session('ambient');
+    session(mixType());
     if (!ctx) {
       ctx = new AC();
       const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); // a silent blip unlocks sound on older iPhones
@@ -219,7 +230,13 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     loadClips().then(() => {
       if (seq !== clipSeq) return;
       if (ctx.state !== 'running') ctx.resume().catch(() => {});
-      let t = ctx.currentTime + 0.05;
+      // Faint noise (far below hearing) for LEAD seconds first; silence alone may not wake the output
+      const now = ctx.currentTime + 0.02;
+      const n = Math.floor(ctx.sampleRate * (LEAD + 0.1)), wake = ctx.createBuffer(1, n, ctx.sampleRate), w = wake.getChannelData(0);
+      for (let i = 0; i < n; i++) w[i] = (Math.random() * 2 - 1) * 0.0004;
+      const ws = ctx.createBufferSource();
+      ws.buffer = wake; ws.connect(ctx.destination); ws.start(now); playing.push(ws);
+      let t = now + LEAD;
       for (const c of toClips(text)) {
         if (typeof c === 'number') { t += c / rate; continue; }
         const buf = clips[c];
@@ -299,11 +316,14 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
     $('vtest').hidden = !voiceOn;
     $('mix').hidden = !voiceOn || !AC;
     $('mix').setAttribute('aria-pressed', mix);
+    $('duck').hidden = !voiceOn || !AC || !mix || !navigator.audioSession;
+    $('duck').setAttribute('aria-pressed', duck);
     $('vpick').hidden = !voiceOn || mix || !voicesReady || !(+$('vpick').dataset.count > 1); // a choice only when there are several Ukrainian voices
     $('vrate').hidden = !voiceOn;
     if ($('vnote').dataset.kind === 'err') return;
     $('vnote').dataset.kind = 'info';
-    if (voiceOn && mix) note(IOS ? 'Музика не зупиняється: голос звучить поверх неї. Якщо на iPhone увімкнено беззвучний режим, голосу не буде чути.' : '');
+    if (voiceOn && mix && duck) note('Тест: музика має стишуватись під час рахунку. Якщо голосу не чути взагалі, вимкніть «Стишувати музику».');
+    else if (voiceOn && mix) note(IOS ? 'Музика не зупиняється: голос звучить поверх неї. Якщо на iPhone увімкнено беззвучний режим, голосу не буде чути.' : '');
     else if (voiceOn && voicesReady && !voiceUk) note('Українського голосу на цьому пристрої немає, тому читаю лише цифри (' + voice.name + ').');
     else if (voiceOn && voicesReady === false && unlocked) note('Голоси ще завантажуються…');
     else note('');
@@ -360,6 +380,15 @@ footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);lette
       mix = !mix;
       try { localStorage.setItem('vb-mix', mix ? '1' : '0'); } catch (e) {}
       if (!mix) { stopClips(); session('auto'); if (ctx) ctx.suspend().catch(() => {}); }
+      $('vnote').dataset.kind = '';
+      unlocked = true; paintVoice(); hello();
+    });
+    $('duck').addEventListener('click', () => {
+      duck = !duck;
+      try { localStorage.setItem('vb-duck', duck ? '1' : '0'); } catch (e) {}
+      stopClips();
+      // a fresh audio context, so iOS applies the new session type from the start
+      if (ctx) { ctx.close().catch(() => {}); ctx = null; }
       $('vnote').dataset.kind = '';
       unlocked = true; paintVoice(); hello();
     });
