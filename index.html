@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Волейбол · табло</title>
+<meta name="theme-color" content="#0d0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Табло">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sports-hall scoreboard, loud and legible from across the room
+   IDEA: the flip-number board on the gym wall
+   PICTURE: two giant score panels, the score is the page
+   COLOUR and TYPE: court orange #ff7a1a vs. green #2ecc71 on near-black; Oswald numbers, Inter labels
+   LAYOUT: status line on top, two equal halves, set info centred under them */
+:root{--bg:#0d0f14;--panel:#171a22;--ink:#f4f5f7;--dim:#8a90a0;--us:#2ecc71;--them:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(3vw,16px);color:var(--dim);font-size:15px;flex-wrap:wrap}
+#status{display:flex;align-items:center;gap:8px}
+#dot{width:10px;height:10px;border-radius:50%;background:#555}
+#dot.on{background:#35d07f;box-shadow:0 0 10px #35d07f}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+#vnote{margin:0 max(3vw,16px) 10px;padding:10px 14px;border-radius:10px;background:#2a2410;color:#ffd23f;font-size:15px}
+#vnote[hidden]{display:none}
+select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
+select[hidden]{display:none}
+#voice[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.name:hover{border-bottom-color:var(--c)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:max(1.5vw,10px);padding:0 max(3vw,16px)}
+.side{background:var(--panel);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;border-top:10px solid var(--c)}
+.us{--c:var(--us)}.them{--c:var(--them)}
+.name{width:90%;background:transparent;border:0;border-bottom:2px dashed transparent;font:700 clamp(20px,3.6vw,54px)/1.1 Oswald,sans-serif;color:var(--c);text-transform:uppercase;padding:4px 12px;border-radius:8px;text-align:center}
+.pts{font:700 clamp(120px,30vw,420px)/0.9 Oswald,sans-serif;font-variant-numeric:tabular-nums;transition:transform .25s}
+.pts.bump{transform:scale(1.08)}
+.serve{position:absolute;bottom:18px;font-size:clamp(14px,1.6vw,20px);color:var(--c);opacity:0;transition:opacity .3s}
+.serve.on{opacity:1}
+footer{text-align:center;padding:14px 16px 20px;font:500 clamp(22px,3.2vw,44px)/1.2 Oswald,sans-serif;letter-spacing:.02em}
+footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);letter-spacing:0;margin-top:4px}
+@media(max-width:600px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.pts{font-size:min(34vh,40vw)}}
+@media(prefers-reduced-motion:reduce){.pts{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div id="status"><span id="dot"></span><span id="stext">Підключення…</span></div>
+  <div class="tools">
+    <button id="voice" type="button" aria-pressed="false" hidden>🔈 Озвучувати рахунок</button>
+    <button id="vtest" type="button" hidden>▶ Перевірити звук</button>
+    <select id="vpick" aria-label="Голос" hidden></select>
+    <select id="vrate" aria-label="Швидкість мовлення" hidden>
+      <option value="0.8">Повільно</option><option value="1" selected>Звичайно</option><option value="1.2">Швидко</option><option value="1.4">Дуже швидко</option>
+    </select>
+    <button id="fs" type="button">На весь екран</button>
+  </div>
+</header>
+<p id="vnote" role="status" hidden></p>
+<main>
+  <section class="side us"><input class="name" id="nUs" value="Зелені" maxlength="20" spellcheck="false" autocomplete="off" aria-label="Назва зелених"><div class="pts" id="pUs">0</div><div class="serve" id="sUs">● подача</div></section>
+  <section class="side them"><input class="name" id="nThem" value="Помаранчеві" maxlength="20" spellcheck="false" autocomplete="off" aria-label="Назва помаранчевих"><div class="pts" id="pThem">0</div><div class="serve" id="sThem">● подача</div></section>
+</main>
+<footer><span id="set">Очікую рахунок з годинника</span><small>Клацніть на назву команди, щоб змінити її</small></footer>
+<script>
+{
+  const TOPIC = new URLSearchParams(location.search).get('topic') || 'vb-5a6457eb1409f0cb';
+  const BASE = 'https://ntfy.sh/' + encodeURIComponent(TOPIC);
+  const $ = id => document.getElementById(id);
+  let lastId = null, es = null;
+
+  // Team names are remembered in this browser only
+  for (const id of ['nUs', 'nThem']) {
+    try { const v = localStorage.getItem('vb-' + id); if (v) $(id).value = v; } catch (e) {}
+    $(id).addEventListener('input', () => { try { localStorage.setItem('vb-' + id, $(id).value.trim()); } catch (e) {} });
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  }
+
+  // Team color names sent by the watch -> display name and color
+  const TEAM = {
+    GREEN: ['Зелені', '#2ecc71'], ORANGE: ['Помаранчеві', '#ff7a1a'], BLUE: ['Сині', '#3399ff'],
+    RED: ['Червоні', '#ff4444'], YELLOW: ['Жовті', '#ffd23f'], WHITE: ['Білі', '#ffffff'],
+    PINK: ['Рожеві', '#ff77cc'], PURPLE: ['Фіолетові', '#aa77ff']
+  };
+  function teams(a, b) {
+    for (const [id, key, name] of [['nUs', a, 'vb-nUs'], ['nThem', b, 'vb-nThem']]) {
+      const t = TEAM[key];
+      const side = $(id).closest('.side');
+      if (t) side.style.setProperty('--c', t[1]);
+      let saved = null;
+      try { saved = localStorage.getItem(name); } catch (e) {}
+      if (!saved && t && document.activeElement !== $(id)) $(id).value = t[0];
+    }
+  }
+
+  // Say the score aloud on this device (Web Speech API). Off by default, remembered in this browser.
+  const speech = 'speechSynthesis' in window ? window.speechSynthesis : null;
+  const LANG = 'uk-UA';
+  let voiceOn = false, unlocked = false, spokenScore = null, spokenSet = null, curScore = null, curSet = null;
+  let voice = null, voiceUk = false, voicesReady = false;
+  const live = new Set(); // keep utterances referenced until they end, or some browsers drop them mid-way
+  try { voiceOn = localStorage.getItem('vb-voice') === '1'; } catch (e) {}
+
+  function note(text) { const n = $('vnote'); n.textContent = text || ''; n.hidden = !text; }
+  let voiceChoice = '', rate = 1;
+  try { voiceChoice = localStorage.getItem('vb-voice-name') || ''; rate = parseFloat(localStorage.getItem('vb-voice-rate')) || 1; } catch (e) {}
+  const norm = v => (v.lang || '').replace('_', '-').toLowerCase();
+  function pickVoice() {
+    const all = speech.getVoices();
+    if (!all.length) return;
+    voicesReady = true;
+    voice = (voiceChoice && all.find(v => v.voiceURI === voiceChoice && norm(v).startsWith('uk')))
+      || all.find(v => norm(v) === 'uk-ua') || all.find(v => norm(v).startsWith('uk'))
+      || all.find(v => v.default) || all[0];
+    voiceUk = norm(voice).startsWith('uk');
+    fillVoices(all);
+    paintVoice();
+  }
+  // Voice list: Ukrainian voices first, then the rest grouped by language
+  function fillVoices(all) {
+    const sel = $('vpick');
+    const uk = all.filter(v => norm(v).startsWith('uk'));
+    sel.textContent = '';
+    const group = (label, list) => {
+      if (!list.length) return;
+      const g = document.createElement('optgroup');
+      g.label = label;
+      for (const v of list) {
+        const o = document.createElement('option');
+        o.value = v.voiceURI;
+        o.textContent = v.name + ' (' + v.lang + ')' + (v.localService ? '' : ' · онлайн');
+        g.appendChild(o);
+      }
+      sel.appendChild(g);
+    };
+    group('Українські голоси', uk);
+    if (voiceUk) sel.value = voice.voiceURI;
+    sel.dataset.count = uk.length;
+  }
+  // Without a Ukrainian voice a foreign voice mangles Ukrainian words: read only the numbers then
+  function forVoice(text) {
+    if (voiceUk || !voice) return text;
+    return text.replace(/[^\d,.]+/g, ' ').replace(/(\s*[.,]\s*)+(?=[.,])/g, '').replace(/^[\s.,]+/, '').trim();
+  }
+  let speakTimer = 0;
+  function say(text) {
+    if (!speech || !text) return;
+    if (!voicesReady) pickVoice();
+    text = forVoice(text);
+    if (!text) return;
+    const busy = speech.speaking || speech.pending;
+    if (busy) speech.cancel(); // a newer score replaces one that is still being read
+    clearTimeout(speakTimer);
+    // Chrome and Safari drop an utterance queued in the same tick as cancel(): give it a moment.
+    // Otherwise speak right away, still inside the tap, which iPhone needs to allow sound.
+    const go = () => {
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = LANG;
+      u.rate = rate; u.volume = 1;
+      let started = false;
+      u.onstart = () => { started = true; if ($('vnote').dataset.kind === 'err') { $('vnote').dataset.kind = ''; paintVoice(); } };
+      const done = e => {
+        live.delete(u);
+        if (e && e.type === 'error' && e.error !== 'interrupted' && e.error !== 'canceled') {
+          $('vnote').dataset.kind = 'err';
+          note(e.error === 'not-allowed' ? 'Браузер заблокував звук: торкніться кнопки «Перевірити звук».'
+            : 'Не вдалося озвучити (' + e.error + ').');
+        }
+      };
+      u.onend = done; u.onerror = done;
+      live.add(u);
+      speech.resume(); // Chrome can be left paused after the tab was in the background
+      speech.speak(u);
+      setTimeout(() => {
+        if (!started && live.has(u)) {
+          $('vnote').dataset.kind = 'err';
+          note(/Android|iPhone|iPad/.test(navigator.userAgent) ? 'Звук не почався. Перевірте гучність і беззвучний режим телефона, потім натисніть «Перевірити звук».' : 'Звук не почався: мовлення в браузері зависло. Повністю закрийте браузер (на Mac Cmd+Q), відкрийте знову і натисніть «Перевірити звук».');
+        }
+      }, 2500);
+    };
+    if (busy) speakTimer = setTimeout(go, 150); else go();
+  }
+  // Browsers (iPhone/iPad, Chrome) only allow speech after a tap on the page: speak inside that tap.
+  // (A blank "unlock" utterance hangs the speech queue in Chrome on Mac, so say something real.)
+  function unlock() {
+    if (unlocked || !speech) return;
+    unlocked = true;
+    speech.resume();
+    hello();
+  }
+  function paintVoice() {
+    const b = $('voice');
+    b.setAttribute('aria-pressed', voiceOn);
+    b.textContent = voiceOn ? (unlocked ? '🔊 Озвучування увімкнено' : '🔊 Торкніться, щоб чути рахунок') : '🔈 Озвучувати рахунок';
+    $('vtest').hidden = !voiceOn;
+    $('vpick').hidden = !voiceOn || !voicesReady || !(+$('vpick').dataset.count > 1); // a choice only when there are several Ukrainian voices
+    $('vrate').hidden = !voiceOn;
+    if ($('vnote').dataset.kind === 'err') return;
+    $('vnote').dataset.kind = 'info';
+    if (voiceOn && voicesReady && !voiceUk) note('Українського голосу на цьому пристрої немає, тому читаю лише цифри (' + voice.name + ').');
+    else if (voiceOn && voicesReady === false && unlocked) note('Голоси ще завантажуються…');
+    else note('');
+  }
+  function announce() {
+    if (!voiceOn || curScore === null) return;
+    let text = '';
+    if (curScore !== spokenScore) text = curScore;
+    if (curSet && curSet !== spokenSet && spokenSet !== null) {
+      // "Сет 3 · сети 2:0" -> "Сет 3. сети 2, 0" (a colon could be read as a clock time)
+      text = curSet.replace(/ · /g, '. ').replace(/(\d+):(\d+)/g, '$1, $2');
+      if (curScore !== '0, 0') text += '. ' + curScore;
+    }
+    spokenScore = curScore; spokenSet = curSet;
+    if (text) say(text);
+  }
+  function hello() { say(curScore ? 'Рахунок ' + curScore : 'Перевірка звуку. 1, 2, 3.'); }
+  if (speech) {
+    $('voice').hidden = false;
+    pickVoice(); // Safari has the list now; Chrome fills it in later and fires voiceschanged
+    if (speech.addEventListener) speech.addEventListener('voiceschanged', pickVoice);
+    else speech.onvoiceschanged = pickVoice;
+    let tries = 0;
+    const poll = setInterval(() => { if (voicesReady || ++tries > 20) { clearInterval(poll); if (!voicesReady) paintVoice(); } else pickVoice(); }, 250);
+    let tapUnlocked = false;
+    $('voice').addEventListener('click', () => {
+      if (tapUnlocked) { // this tap only let a left-on voice start: keep it on
+        tapUnlocked = false;
+        paintVoice();
+        return;
+      }
+      voiceOn = !voiceOn;
+      try { localStorage.setItem('vb-voice', voiceOn ? '1' : '0'); } catch (e) {}
+      $('vnote').dataset.kind = '';
+      paintVoice();
+      if (voiceOn) { spokenScore = curScore; spokenSet = curSet; if (unlocked) hello(); else unlock(); paintVoice(); }
+      else { speech.cancel(); live.clear(); }
+    });
+    $('vrate').value = String(rate);
+    if ($('vrate').value !== String(rate)) $('vrate').value = '1';
+    $('vpick').addEventListener('change', e => {
+      voiceChoice = e.target.value;
+      try { localStorage.setItem('vb-voice-name', voiceChoice); } catch (err) {}
+      $('vnote').dataset.kind = '';
+      pickVoice();
+      unlocked = true; hello();
+    });
+    $('vrate').addEventListener('change', e => {
+      rate = parseFloat(e.target.value) || 1;
+      try { localStorage.setItem('vb-voice-rate', String(rate)); } catch (err) {}
+      unlocked = true; hello();
+    });
+    $('vtest').addEventListener('click', () => { unlocked = true; $('vnote').dataset.kind = ''; paintVoice(); hello(); });
+    // If it was left on, the first tap anywhere on the page lets the browser speak
+    const firstTap = () => { if (voiceOn && !unlocked) { unlock(); tapUnlocked = true; paintVoice(); setTimeout(() => { tapUnlocked = false; }, 1000); } };
+    document.addEventListener('pointerdown', firstTap, {once: true, capture: true});
+    document.addEventListener('keydown', firstTap, {once: true, capture: true});
+    paintVoice();
+  } else {
+    $('vnote').hidden = false;
+    note('Цей браузер не вміє озвучувати текст.');
+  }
+
+  function setPts(el, v) {
+    if (el.textContent === v) return;
+    el.textContent = v;
+    el.classList.add('bump');
+    setTimeout(() => el.classList.remove('bump'), 250);
+  }
+
+  function show(m, fresh = true) {
+    if (!m || m.event !== 'message' || m.id === lastId) return;
+    lastId = m.id;
+    // "GREEN 14 : 12 ORANGE ·GREEN" (names are the team color names; older versions sent Ukrainian words)
+    const r = /^(\S+) (\d+) : (\d+) (\S+?)(?: ·(\S+))?$/.exec(m.message || '');
+    if (!r) return;
+    teams(r[1], r[4]);
+    setPts($('pUs'), r[2]);
+    setPts($('pThem'), r[3]);
+    $('sUs').classList.toggle('on', r[5] === r[1]);
+    $('sThem').classList.toggle('on', r[5] === r[4]);
+    $('set').textContent = m.title || '';
+    // The serving team's points are said first: 4-3 with the serve going to the 3 side is read "3, 4"
+    curScore = r[5] === r[4] ? r[3] + ', ' + r[2] : r[2] + ', ' + r[3]; // a comma reads as a short pause
+    curSet = m.title || '';
+    const asked = Array.isArray(m.tags) && m.tags.includes('say'); // "Say score" in the watch menu
+    if (spokenScore === null) { spokenScore = curScore; spokenSet = curSet; } // don't read out the score already there when the page opens
+    else if (asked && voiceOn && fresh) { spokenScore = curScore; spokenSet = curSet; say('Рахунок ' + curScore); }
+    else announce();
+    const t = new Date(m.time * 1000);
+    $('stext').textContent = 'Наживо · оновлено ' + t.toLocaleTimeString('uk-UA', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  }
+
+  function online(on) {
+    $('dot').classList.toggle('on', on);
+    if (!on) $('stext').textContent = 'Немає зʼєднання, перепідключаюсь…';
+  }
+
+  async function latest() {
+    try {
+      const res = await fetch(BASE + '/json?poll=1&since=12h');
+      const lines = (await res.text()).trim().split('\n').filter(Boolean);
+      if (lines.length) show(JSON.parse(lines[lines.length - 1]), false); // an old request to speak is not repeated
+    } catch (e) {}
+  }
+
+  function connect() {
+    if (es) es.close();
+    es = new EventSource(BASE + '/sse');
+    es.onopen = () => { online(true); latest(); };
+    es.onmessage = e => { try { show(JSON.parse(e.data)); } catch (err) {} };
+    es.onerror = () => online(false);
+  }
+
+  // iPhone has no fullscreen API for pages (iPad only the webkit one): hide the button where it can't work
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsReq = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+  if (!fsReq) $('fs').hidden = true;
+  $('fs').addEventListener('click', () => {
+    const d = document.documentElement;
+    try {
+      if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else fsReq.call(d);
+    } catch (e) {}
+  });
+
+  latest();
+  connect();
+}
+</script>
+</body>
+</html>
