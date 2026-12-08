@@ -1,0 +1,47 @@
+/* VOICE: sports-hall scoreboard, loud and legible from across the room
+   IDEA: the flip-number board on the gym wall
+   PICTURE: two giant score panels, the score is the page
+   COLOUR and TYPE: court orange #ff7a1a vs. green #2ecc71 on near-black; Oswald numbers, Inter labels
+   LAYOUT: status line on top, two equal halves, set info centred under them */
+:root{--bg:#0d0f14;--panel:#171a22;--ink:#f4f5f7;--dim:#8a90a0;--us:#2ecc71;--them:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(3vw,16px);color:var(--dim);font-size:15px;flex-wrap:wrap}
+#status{display:flex;align-items:center;gap:8px}
+#dot{width:10px;height:10px;border-radius:50%;background:#555}
+#dot.on{background:#35d07f;box-shadow:0 0 10px #35d07f}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+#vnote{margin:0 max(3vw,16px) 10px;padding:10px 14px;border-radius:10px;background:#2a2410;color:#ffd23f;font-size:15px}
+#vnote[hidden]{display:none}
+select{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;min-height:44px;max-width:260px;cursor:pointer}
+select[hidden]{display:none}
+#voice[aria-pressed="true"],#mix[aria-pressed="true"],#duck[aria-pressed="true"]{border-color:#35d07f;color:#35d07f}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #2a2f3a;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+button:focus-visible,.name:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.name:hover{border-bottom-color:var(--c)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:max(1.5vw,10px);padding:0 max(3vw,16px)}
+.side{background:var(--panel);border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;border-top:10px solid var(--c)}
+.us{--c:var(--us)}.them{--c:var(--them)}
+.name{width:90%;background:transparent;border:0;border-bottom:2px dashed transparent;font:700 clamp(20px,3.6vw,54px)/1.1 Oswald,sans-serif;color:var(--c);text-transform:uppercase;padding:4px 12px;border-radius:8px;text-align:center}
+.pts{font:700 clamp(120px,30vw,420px)/0.9 Oswald,sans-serif;font-variant-numeric:tabular-nums;transition:transform .25s}
+.pts.bump{transform:scale(1.08)}
+.serve{position:absolute;bottom:18px;font-size:clamp(14px,1.6vw,20px);color:var(--c);opacity:0;transition:opacity .3s}
+.serve.on{opacity:1}
+footer{text-align:center;padding:14px 16px 20px;font:500 clamp(22px,3.2vw,44px)/1.2 Oswald,sans-serif;letter-spacing:.02em}
+footer small{display:block;font:400 14px Inter,sans-serif;color:var(--dim);letter-spacing:0;margin-top:4px}
+@media(max-width:600px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.pts{font-size:min(34vh,40vw)}}
+@media(prefers-reduced-motion:reduce){.pts{transition:none}}
+/* room code screen and chip */
+#room{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+#room[hidden]{display:none}
+#room h1{margin:0;font:700 clamp(28px,6vw,56px)/1.1 Oswald,sans-serif;text-transform:uppercase}
+#room p{margin:0;color:var(--dim);max-width:34ch}
+#rform{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#rcode{font:700 clamp(32px,8vw,64px)/1 Oswald,sans-serif;letter-spacing:.3em;text-transform:uppercase;text-align:center;width:6.2em;padding:10px 0 10px .3em;background:var(--panel);color:var(--ink);border:2px solid #2a2f3a;border-radius:14px}
+#rcode:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#rerr{color:#ff6b6b;min-height:1.4em}
+#rchip{font-variant-numeric:tabular-nums;letter-spacing:.12em}
+.noroom header .tools,.noroom #status{display:none}
+#board[hidden]{display:none}
+#board{display:contents}
